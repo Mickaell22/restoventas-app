@@ -125,4 +125,6 @@ no el changelog. Para instalar/correr, ver `README.md`.
   `exp://<IP_LAN_PC>:8081`. El telefono y la PC deben estar en la misma WiFi y la
   PC corriendo Metro + backend. Fast Refresh actualiza los cambios de codigo solo.
 - **SDK 57 exige Expo Go 57** (no el de Play Store, que puede ir atrasado).
-- App 100% standalone (sin PC) = EAS Build + backend desplegado; pendiente Dia 7.
+- App 100% standalone (sin PC) = EAS Build + backend desplegado. **Pendiente para
+  la semana 3**, junto con el VPS: una APK contra `localhost`/IP LAN no sirve
+  fuera de esta WiFi, asi que el build y el despliegue van juntos o no van.
