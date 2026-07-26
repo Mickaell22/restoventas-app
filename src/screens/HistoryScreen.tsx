@@ -1,7 +1,9 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Modal,
   RefreshControl,
@@ -17,12 +19,24 @@ import {
   type Sale,
 } from '../api/sales.api';
 import { getSummary, type StatsSummary } from '../api/stats.api';
+import { CardListSkeleton, Skeleton } from '../components/Skeleton';
+import { toast } from '../components/Toast';
+import { apiErrorMessage } from '../lib/api-error';
+import { formatPrice } from '../lib/format';
 import { todayRange, weekRange } from '../lib/date-range';
 import { useAuthStore } from '../store/auth.store';
-
-function formatPrice(n: number) {
-  return `$ ${n.toFixed(2)}`;
-}
+import {
+  PRESS_OPACITY,
+  TOUCH_TARGET,
+  color,
+  hitSlop,
+  radius,
+  shadow,
+  space,
+  tabularNums,
+  type as typeScale,
+  weight,
+} from '../theme';
 
 function formatTime(iso: string) {
   return new Date(iso).toLocaleTimeString('es', {
@@ -56,12 +70,15 @@ function SummaryCard({
   label: string;
   summary: StatsSummary | null;
 }) {
+  const count = summary?.count ?? 0;
   return (
     <View style={styles.card}>
       <Text style={styles.cardLabel}>{label}</Text>
-      <Text style={styles.cardTotal}>{formatPrice(summary?.total ?? 0)}</Text>
+      <Text style={[styles.cardTotal, tabularNums]}>
+        {formatPrice(summary?.total ?? 0)}
+      </Text>
       <Text style={styles.cardMeta}>
-        {summary?.count ?? 0} {summary?.count === 1 ? 'venta' : 'ventas'}
+        {count} {count === 1 ? 'venta' : 'ventas'}
       </Text>
     </View>
   );
@@ -93,8 +110,8 @@ export default function HistoryScreen() {
       setSales(daySales);
       setToday(daySummary);
       setWeek(weekSummary);
-    } catch {
-      setError('No se pudo cargar el historial.');
+    } catch (e) {
+      setError(apiErrorMessage(e, 'No se pudo cargar el historial.'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -115,17 +132,47 @@ export default function HistoryScreen() {
     try {
       // El listado no trae los nombres de producto (solo el conteo); el detalle si.
       setDetail(await getSale(sale.id));
-    } catch {
-      // Se queda con los datos del listado: total y hora ya son correctos.
+    } catch (e) {
+      // Se queda con los datos del listado (total y hora ya son correctos), pero
+      // hay que decirlo: sin los nombres de producto el modal se ve igual que una
+      // venta sin detalle, y quien mira no sabe que esta viendo datos incompletos.
+      toast.error(apiErrorMessage(e, 'No se pudo cargar el detalle.'));
     } finally {
       setDetailLoading(false);
     }
   }
 
+  function confirmLogout() {
+    // Cerrar sesion borra el token del dispositivo: hay que volver a entrar.
+    // Un tap accidental en la esquina no deberia costar eso.
+    Alert.alert('Cerrar sesión', '¿Salir de tu cuenta en este dispositivo?', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Cerrar sesión',
+        style: 'destructive',
+        onPress: () => void logout(),
+      },
+    ]);
+  }
+
   if (loading) {
     return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color="#ea580c" />
+      <View style={styles.container}>
+        <View style={styles.skeletonHeader}>
+          <View style={styles.cards}>
+            <View style={styles.card}>
+              <Skeleton height={13} width="40%" />
+              <Skeleton height={22} width="70%" />
+              <Skeleton height={12} width="30%" />
+            </View>
+            <View style={styles.card}>
+              <Skeleton height={13} width="55%" />
+              <Skeleton height={22} width="65%" />
+              <Skeleton height={12} width="30%" />
+            </View>
+          </View>
+        </View>
+        <CardListSkeleton count={4} />
       </View>
     );
   }
@@ -133,8 +180,16 @@ export default function HistoryScreen() {
   if (error && sales.length === 0) {
     return (
       <View style={styles.centered}>
-        <Text style={styles.errorText}>{error}</Text>
-        <TouchableOpacity style={styles.retryBtn} onPress={() => void load()}>
+        <Ionicons name="cloud-offline-outline" size={40} color={color.inkMuted} />
+        <Text style={styles.stateTitle}>No se pudo cargar</Text>
+        <Text style={styles.stateHint}>{error}</Text>
+        <TouchableOpacity
+          style={styles.retryBtn}
+          onPress={() => void load()}
+          activeOpacity={PRESS_OPACITY}
+          accessibilityRole="button"
+          accessibilityLabel="Reintentar"
+        >
           <Text style={styles.retryText}>Reintentar</Text>
         </TouchableOpacity>
       </View>
@@ -150,8 +205,8 @@ export default function HistoryScreen() {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            colors={['#ea580c']}
-            tintColor="#ea580c"
+            colors={[color.brand]}
+            tintColor={color.brand}
             onRefresh={() => {
               setRefreshing(true);
               void load(true);
@@ -165,10 +220,17 @@ export default function HistoryScreen() {
                 Hola, {user?.name ?? ''}
               </Text>
               <TouchableOpacity
-                onPress={() => void logout()}
+                onPress={confirmLogout}
+                hitSlop={hitSlop}
+                activeOpacity={PRESS_OPACITY}
                 accessibilityRole="button"
+                accessibilityLabel="Cerrar sesión"
               >
-                <Text style={styles.logoutText}>Cerrar sesión</Text>
+                <Ionicons
+                  name="log-out-outline"
+                  size={22}
+                  color={color.inkSecondary}
+                />
               </TouchableOpacity>
             </View>
 
@@ -177,14 +239,28 @@ export default function HistoryScreen() {
               <SummaryCard label="Esta semana" summary={week} />
             </View>
 
-            {error && <Text style={styles.inlineError}>{error}</Text>}
+            {/* Error en una recarga silenciosa: los datos viejos siguen
+                visibles, asi que se avisa sin tapar la pantalla. */}
+            {error && (
+              <View style={styles.inlineErrorRow} accessibilityRole="alert">
+                <Ionicons
+                  name="alert-circle"
+                  size={16}
+                  color={color.dangerText}
+                />
+                <Text style={styles.inlineError}>{error}</Text>
+              </View>
+            )}
 
-            <Text style={styles.sectionTitle}>Ventas de hoy</Text>
+            <Text style={styles.sectionTitle} accessibilityRole="header">
+              Ventas de hoy
+            </Text>
           </View>
         }
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text style={styles.emptyHint}>
+            <Ionicons name="receipt-outline" size={36} color={color.inkMuted} />
+            <Text style={styles.stateHint}>
               Todavía no hay ventas hoy. Registra una en la pestaña Nueva venta.
             </Text>
           </View>
@@ -195,17 +271,28 @@ export default function HistoryScreen() {
             <TouchableOpacity
               style={styles.sale}
               onPress={() => void openDetail(item)}
+              activeOpacity={PRESS_OPACITY}
               accessibilityRole="button"
               accessibilityLabel={`Venta de ${formatTime(item.createdAt)}, ${formatPrice(item.total)}`}
+              accessibilityHint="Abre el detalle"
             >
               <View style={styles.saleInfo}>
-                <Text style={styles.saleTime}>{formatTime(item.createdAt)}</Text>
+                <Text style={[styles.saleTime, tabularNums]}>
+                  {formatTime(item.createdAt)}
+                </Text>
                 <Text style={styles.saleMeta}>
                   {PAYMENT_LABELS[item.paymentMethod] ?? item.paymentMethod}
                   {units > 0 && ` · ${units} ${units === 1 ? 'ítem' : 'ítems'}`}
                 </Text>
               </View>
-              <Text style={styles.saleTotal}>{formatPrice(item.total)}</Text>
+              <Text style={[styles.saleTotal, tabularNums]}>
+                {formatPrice(item.total)}
+              </Text>
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color={color.inkMuted}
+              />
             </TouchableOpacity>
           );
         }}
@@ -219,7 +306,21 @@ export default function HistoryScreen() {
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Detalle de venta</Text>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle} accessibilityRole="header">
+                Detalle de venta
+              </Text>
+              <TouchableOpacity
+                onPress={() => setDetail(null)}
+                hitSlop={hitSlop}
+                activeOpacity={PRESS_OPACITY}
+                accessibilityRole="button"
+                accessibilityLabel="Cerrar detalle"
+              >
+                <Ionicons name="close" size={24} color={color.inkMuted} />
+              </TouchableOpacity>
+            </View>
+
             {detail && (
               <>
                 <Text style={styles.modalMeta}>
@@ -228,7 +329,10 @@ export default function HistoryScreen() {
                 </Text>
 
                 {detailLoading ? (
-                  <ActivityIndicator color="#ea580c" style={styles.modalLoader} />
+                  <ActivityIndicator
+                    color={color.brand}
+                    style={styles.modalLoader}
+                  />
                 ) : (
                   <View style={styles.lines}>
                     {(detail.items ?? []).map((item) => (
@@ -236,10 +340,10 @@ export default function HistoryScreen() {
                         <Text style={styles.lineName} numberOfLines={1}>
                           {item.product?.name ?? 'Producto'}
                         </Text>
-                        <Text style={styles.lineQty}>
+                        <Text style={[styles.lineQty, tabularNums]}>
                           {item.qty} × {formatPrice(item.unitPrice)}
                         </Text>
-                        <Text style={styles.lineSubtotal}>
+                        <Text style={[styles.lineSubtotal, tabularNums]}>
                           {formatPrice(item.subtotal)}
                         </Text>
                       </View>
@@ -249,7 +353,7 @@ export default function HistoryScreen() {
 
                 <View style={styles.totalRow}>
                   <Text style={styles.totalLabel}>Total</Text>
-                  <Text style={styles.totalValue}>
+                  <Text style={[styles.totalValue, tabularNums]}>
                     {formatPrice(detail.total)}
                   </Text>
                 </View>
@@ -259,7 +363,9 @@ export default function HistoryScreen() {
             <TouchableOpacity
               style={styles.closeBtn}
               onPress={() => setDetail(null)}
+              activeOpacity={PRESS_OPACITY}
               accessibilityRole="button"
+              accessibilityLabel="Cerrar"
             >
               <Text style={styles.closeText}>Cerrar</Text>
             </TouchableOpacity>
@@ -271,115 +377,174 @@ export default function HistoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f4f4f5' },
+  container: { flex: 1, backgroundColor: color.bg },
   centered: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 24,
-    gap: 8,
+    padding: space.xxl,
+    gap: space.sm,
   },
-  listContent: { padding: 12, paddingBottom: 24 },
+  listContent: { padding: space.md, paddingBottom: space.xxl },
+  skeletonHeader: { padding: space.md, paddingBottom: 0 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
-    marginBottom: 12,
+    gap: space.md,
+    marginBottom: space.md,
   },
-  hello: { flex: 1, fontSize: 18, fontWeight: '700', color: '#18181b' },
-  logoutText: { color: '#ea580c', fontWeight: '600', fontSize: 13 },
-  cards: { flexDirection: 'row', gap: 12 },
+  hello: {
+    flex: 1,
+    ...typeScale.title,
+    fontWeight: weight.bold,
+    color: color.ink,
+  },
+  cards: { flexDirection: 'row', gap: space.md },
   card: {
     flex: 1,
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 14,
-    gap: 2,
+    backgroundColor: color.surface,
+    borderRadius: radius.md,
+    padding: space.lg,
+    gap: space.xs,
+    ...shadow.card,
   },
-  cardLabel: { fontSize: 13, color: '#71717a' },
-  cardTotal: { fontSize: 22, fontWeight: '700', color: '#18181b' },
-  cardMeta: { fontSize: 12, color: '#a1a1aa' },
+  cardLabel: { ...typeScale.small, color: color.inkMuted },
+  cardTotal: {
+    ...typeScale.title,
+    fontWeight: weight.bold,
+    color: color.ink,
+  },
+  cardMeta: { ...typeScale.caption, color: color.inkMuted },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#18181b',
-    marginTop: 18,
-    marginBottom: 4,
+    ...typeScale.bodyLg,
+    fontWeight: weight.bold,
+    color: color.ink,
+    marginTop: space.xl,
+    marginBottom: space.xs,
   },
-  inlineError: { color: '#dc2626', fontSize: 13, marginTop: 10 },
-  errorText: { color: '#dc2626', fontSize: 14, textAlign: 'center' },
+  inlineErrorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    marginTop: space.md,
+  },
+  inlineError: { flex: 1, ...typeScale.small, color: color.dangerText },
+  stateTitle: {
+    ...typeScale.bodyLg,
+    fontWeight: weight.bold,
+    color: color.ink,
+    marginTop: space.sm,
+  },
+  stateHint: { ...typeScale.body, color: color.inkMuted, textAlign: 'center' },
   retryBtn: {
-    marginTop: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    borderRadius: 10,
-    backgroundColor: '#ea580c',
+    marginTop: space.md,
+    minHeight: TOUCH_TARGET,
+    justifyContent: 'center',
+    paddingHorizontal: space.xl,
+    borderRadius: radius.sm,
+    backgroundColor: color.brand,
   },
-  retryText: { color: '#fff', fontWeight: '600' },
-  empty: { paddingVertical: 28, paddingHorizontal: 12 },
-  emptyHint: { fontSize: 14, color: '#71717a', textAlign: 'center' },
+  retryText: {
+    color: color.onBrand,
+    ...typeScale.body,
+    fontWeight: weight.bold,
+  },
+  empty: {
+    alignItems: 'center',
+    gap: space.sm,
+    paddingVertical: space.xxxl,
+    paddingHorizontal: space.md,
+  },
   sale: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 14,
-    marginTop: 8,
-    gap: 8,
+    backgroundColor: color.surface,
+    borderRadius: radius.md,
+    padding: space.lg,
+    marginTop: space.sm,
+    gap: space.sm,
+    minHeight: TOUCH_TARGET,
+    ...shadow.card,
   },
   saleInfo: { flex: 1 },
-  saleTime: { fontSize: 16, fontWeight: '600', color: '#18181b' },
-  saleMeta: { fontSize: 13, color: '#71717a', marginTop: 2 },
-  saleTotal: { fontSize: 16, fontWeight: '700', color: '#18181b' },
+  saleTime: {
+    ...typeScale.bodyLg,
+    fontWeight: weight.semibold,
+    color: color.ink,
+  },
+  saleMeta: { ...typeScale.small, color: color.inkMuted, marginTop: 2 },
+  saleTotal: {
+    ...typeScale.bodyLg,
+    fontWeight: weight.bold,
+    color: color.ink,
+  },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
+    backgroundColor: color.scrim,
     justifyContent: 'flex-end',
   },
   modalCard: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
-    paddingBottom: 28,
-    gap: 8,
+    backgroundColor: color.surface,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    padding: space.xl,
+    paddingBottom: space.xxl,
+    gap: space.sm,
   },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: '#18181b' },
-  modalMeta: { fontSize: 13, color: '#71717a' },
-  modalLoader: { marginVertical: 20 },
-  lines: { marginTop: 8, gap: 2 },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  modalTitle: {
+    ...typeScale.bodyLg,
+    fontWeight: weight.bold,
+    color: color.ink,
+  },
+  modalMeta: { ...typeScale.small, color: color.inkMuted },
+  modalLoader: { marginVertical: space.xl },
+  lines: { marginTop: space.sm, gap: 2 },
   line: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 8,
-    gap: 8,
+    paddingVertical: space.sm,
+    gap: space.sm,
     borderBottomWidth: 1,
-    borderBottomColor: '#f4f4f5',
+    borderBottomColor: color.bg,
   },
-  lineName: { flex: 1, fontSize: 15, color: '#18181b' },
-  lineQty: { fontSize: 13, color: '#71717a' },
+  lineName: { flex: 1, ...typeScale.body, color: color.ink },
+  lineQty: { ...typeScale.small, color: color.inkMuted },
   lineSubtotal: {
     minWidth: 72,
     textAlign: 'right',
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#18181b',
+    ...typeScale.body,
+    fontWeight: weight.semibold,
+    color: color.ink,
   },
   totalRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 8,
+    marginTop: space.sm,
   },
-  totalLabel: { fontSize: 16, color: '#52525b' },
-  totalValue: { fontSize: 22, fontWeight: '700', color: '#18181b' },
+  totalLabel: { ...typeScale.bodyLg, color: color.inkSecondary },
+  totalValue: {
+    ...typeScale.title,
+    fontWeight: weight.bold,
+    color: color.ink,
+  },
   closeBtn: {
-    marginTop: 10,
-    borderRadius: 12,
-    paddingVertical: 14,
+    marginTop: space.md,
+    borderRadius: radius.md,
+    minHeight: TOUCH_TARGET,
     alignItems: 'center',
-    backgroundColor: '#f4f4f5',
+    justifyContent: 'center',
+    backgroundColor: color.bg,
   },
-  closeText: { color: '#18181b', fontWeight: '600', fontSize: 15 },
+  closeText: {
+    color: color.ink,
+    ...typeScale.body,
+    fontWeight: weight.semibold,
+  },
 });

@@ -10,6 +10,7 @@ App móvil de uso diario para registrar ventas de un restaurante, con toma de pe
 - React Navigation (stack + tabs)
 - Zustand (estado)
 - Axios (cliente API)
+- `expo-haptics` (feedback táctil), `expo-splash-screen`, `expo-audio` (dictado), `expo-secure-store` (sesión)
 - Backend: [restoventas-backend](https://github.com/Mickaell22/restoventas-backend) (NestJS + PostgreSQL + JWT)
 
 ## Funcionalidades previstas
@@ -24,19 +25,24 @@ App móvil de uso diario para registrar ventas de un restaurante, con toma de pe
 
 ```
 src/
+  theme.ts      tokens de diseño (color, tipografía, espaciado, motion)
   api/          cliente Axios (interceptor de token) y llamadas al backend
   store/        estado global con Zustand (sesión persistida en SecureStore)
   screens/      pantallas (Login, Productos, Nueva venta, Historial)
   navigation/   stack + tabs (muestra Login o la app según haya sesión)
-  components/   componentes reutilizables
-  lib/          lógica pura reutilizable (rangos de fecha) con su self-check
+  components/   Toast y Skeleton compartidos
+  lib/          lógica pura reutilizable (rangos de fecha, formato) con su self-check
 ```
+
+El sistema de diseño está documentado en [`DESIGN.md`](DESIGN.md) y las
+decisiones de producto en [`PRODUCT.md`](PRODUCT.md).
 
 Los self-checks de la lógica pura corren sin framework:
 
 ```bash
 npx tsx src/store/cart.logic.test.ts
 npx tsx src/lib/date-range.test.ts
+npx tsx src/theme.test.ts             # contraste WCAG AA de la paleta
 ```
 
 ## Cómo correr
