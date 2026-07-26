@@ -43,6 +43,7 @@ Los self-checks de la lógica pura corren sin framework:
 npx tsx src/store/cart.logic.test.ts
 npx tsx src/lib/date-range.test.ts
 npx tsx src/theme.test.ts             # contraste WCAG AA de la paleta
+npx tsx src/lib/silence-detector.test.ts   # corte automático del dictado
 ```
 
 ## Cómo correr
