@@ -39,11 +39,71 @@ no el changelog. Para instalar/correr, ver `README.md`.
 - **Marca:** naranja `#ea580c`. La app es **light-only** (`userInterfaceStyle: "light"`
   en `app.json`); no hay modo oscuro, asi que los hallazgos de theming/dark-mode
   no aplican mientras siga siendo light-only.
+- **`src/theme.ts` es la unica fuente de tokens.** Ninguna pantalla escribe un
+  color, un tamaño de fuente, un radio ni un espaciado literal. El archivo se
+  mantiene **puro a proposito** (solo `import type` de react-native, sin
+  `Platform`) para que `tsx` pueda ejecutarlo en el self-check; si le agregas un
+  import con runtime, rompes `theme.test.ts`.
+- **Regla de color que hay que recordar: el token base es relleno, el `*Text`
+  es texto.** `brand` (#ea580c) sobre blanco da 3.56:1 y `danger` (#dc2626)
+  sobre el fondo da 4.39:1: los dos **fallan** WCAG AA como texto normal. Para
+  texto van `brandText` y `dangerText`. `theme.test.ts` afirma las dos
+  direcciones (que los pares de texto cumplen AA y que los rellenos no), asi
+  que un color nuevo mal elegido rompe el check en vez de llegar al telefono.
+  Corre con `npx tsx src/theme.test.ts`. Prohibido zinc-400 (`#a1a1aa`) como
+  color de texto: 2.6:1.
+- **`apiErrorMessage` (`src/lib/api-error.ts`) es el unico traductor de errores
+  de red.** Ninguna pantalla debe escribir "Revisa tu conexion" por su cuenta:
+  las pantallas lo decian ante *cualquier* fallo, incluso con el servidor
+  respondiendo 409, y eso mandaba a diagnosticar la red a quien tenia un
+  problema de datos. La distincion es `err.response`: si no existe, la peticion
+  nunca llego (ahi si es la red); si existe, el mensaje refleja lo que dijo el
+  servidor.
+- **Toast para lo que informa, `Alert` solo para lo destructivo.** Confirmar
+  una venta con un dialogo que hay que cerrar cuesta un tap delante de un
+  cliente que espera; por eso los exitos van por `toast` (`src/components/Toast.tsx`).
+  Los `Alert` que quedan son los que **deben** frenar: eliminar producto,
+  vaciar carrito, cerrar sesion, y el permiso de microfono denegado (que pide
+  una accion fuera de la app).
+- **Skeletons, no spinner a pantalla completa** (`src/components/Skeleton.tsx`):
+  reservan el sitio con la forma real de la lista, asi no salta el layout al
+  llegar los datos.
+- **Todo movimiento pasa por `useReduceMotion()`** (`src/lib/use-reduce-motion.ts`).
+  Con movimiento reducido el contenido se muestra igual, sin transicion; nunca
+  se oculta.
+- **Safe areas:** las tres pestañas van dentro del bottom-tab navigator, que ya
+  aplica el inset de arriba (header nativo) y el de abajo (tab bar) — no hace
+  falta tocarlas. Las excepciones que **si** aplican insets a mano son
+  `LoginScreen` (va en el stack con `headerShown: false`) y el `ToastHost`
+  (se dibuja fuera del navegador).
+- **El splash nativo se sostiene hasta que `hydrate()` resuelve** (`App.tsx`
+  llama a `preventAutoHideAsync` y oculta al pasar `hydrated`). Consecuencia:
+  **`hydrate` tiene que marcar `hydrated: true` en todos los caminos**, incluso
+  si SecureStore falla. Un camino que no lo haga ya no da un spinner infinito,
+  da un arranque colgado en el splash.
+- **No vuelvas a agregar `SplashScreen.setOptions`.** Estuvo y se quito: su
+  unica opcion util (`fade`) es solo iOS, y en Expo Go el modulo emite un
+  Console Warning en cada arranque diciendo que no aplica. El splash
+  personalizado del plugin **tampoco se ve en Expo Go** (toca archivos nativos
+  y Expo Go tiene los suyos fijos): se verifica en un dev build o en EAS.
+- **El toast no puede depender del callback de `Animated.timing`.** Con
+  `useNativeDriver: true` la animacion corre en el hilo nativo y ese callback
+  puede no volver nunca a JS; atado a el, el toast quedaba pegado en pantalla
+  para siempre. El ciclo de vida lo mandan dos `setTimeout` de JS y la
+  animacion de salida es cosmetica. Misma precaucion para cualquier animacion
+  futura de la que dependa un cambio de estado.
 - **Iconos:** `@expo/vector-icons` con **import directo** por set
   (`import Ionicons from '@expo/vector-icons/Ionicons'`) para no arrastrar el
-  barrel completo.
+  barrel completo. Un solo set en toda la app; relleno vs `-outline` marca
+  jerarquia (tab activa vs inactiva). Nada de emoji ni de caracteres
+  tipograficos (`+`, `−`) haciendo de icono.
 - **Logo:** las fuentes vectoriales editables estan en `assets/logo/*.svg`; los
   PNG de la app (icon, adaptive, splash, favicon) se regeneran con `rsvg-convert`.
+  Ojo con el splash: `assets/splash-icon.png` se genera desde **`mark.svg`**
+  (R blanca sobre transparente), **no** desde `splash.svg`. El plugin
+  `expo-splash-screen` centra la imagen sobre `backgroundColor`, asi que una
+  imagen a sangre con su propio degradado se veria como un cuadrado con bordes
+  recortados sobre el naranja plano.
 
 ## Probar en el telefono (ver tambien AGENTS.md)
 - **Por WiFi (preferido, sin cable):** poner `EXPO_PUBLIC_API_URL=http://<IP_LAN_PC>:3000`

@@ -32,6 +32,33 @@ export function removeItem(items: CartItem[], productId: string): CartItem[] {
 }
 
 /**
+ * Fusiona un pedido parseado por IA (`[{productId, qty}]`) en el carrito,
+ * resolviendo cada productId contra la lista de productos cargada. Suma a la
+ * cantidad existente. Ignora ids que no esten en `products` o con qty invalida
+ * (defensivo; el backend ya valida, pero el carrito no debe romperse por eso).
+ * No muta los arrays de entrada.
+ */
+export function addParsed(
+  items: CartItem[],
+  products: Product[],
+  parsed: { productId: string; qty: number }[],
+): CartItem[] {
+  const byId = new Map(products.map((p) => [p.id, p]));
+  let result = items;
+  for (const { productId, qty } of parsed) {
+    const product = byId.get(productId);
+    if (!product || !Number.isInteger(qty) || qty <= 0) continue;
+    const exists = result.some((i) => i.product.id === productId);
+    result = exists
+      ? result.map((i) =>
+          i.product.id === productId ? { ...i, qty: i.qty + qty } : i,
+        )
+      : [...result, { product, qty }];
+  }
+  return result;
+}
+
+/**
  * Total de referencia para mostrar en el cliente. El monto autoritativo lo
  * recalcula el backend con los precios de la BD (no confia en el cliente).
  */

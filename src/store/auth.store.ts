@@ -27,19 +27,27 @@ export const useAuthStore = create<AuthState>((set) => ({
   hydrated: false,
 
   hydrate: async () => {
-    const [token, userRaw] = await Promise.all([
-      SecureStore.getItemAsync(TOKEN_KEY),
-      SecureStore.getItemAsync(USER_KEY),
-    ]);
-    let user: AuthUser | null = null;
+    // `hydrated: true` pase lo que pase: la app sostiene el splash nativo
+    // hasta que esta promesa resuelve (ver App.tsx), asi que cualquier camino
+    // que no lo marque deja el arranque colgado. Ante un fallo de lectura se
+    // arranca sin sesion, que es recuperable (el usuario vuelve a entrar).
     try {
-      user = userRaw ? (JSON.parse(userRaw) as AuthUser) : null;
+      const [token, userRaw] = await Promise.all([
+        SecureStore.getItemAsync(TOKEN_KEY),
+        SecureStore.getItemAsync(USER_KEY),
+      ]);
+      let user: AuthUser | null = null;
+      try {
+        user = userRaw ? (JSON.parse(userRaw) as AuthUser) : null;
+      } catch {
+        // User persistido corrupto: se ignora y se entra sin sesion.
+        user = null;
+      }
+      set({ token: token ?? null, user, hydrated: true });
     } catch {
-      // Si el user persistido quedo corrupto, arrancamos sin sesion en vez de
-      // dejar la app trabada en el splash (hydrated nunca pasaria a true).
-      user = null;
+      // SecureStore no disponible (keystore del dispositivo con problemas).
+      set({ token: null, user: null, hydrated: true });
     }
-    set({ token: token ?? null, user, hydrated: true });
   },
 
   setSession: async (token, user) => {

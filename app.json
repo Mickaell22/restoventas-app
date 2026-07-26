@@ -1,11 +1,12 @@
 {
   "expo": {
-    "name": "restoventas-app-tmp",
-    "slug": "restoventas-app-tmp",
+    "name": "RestoVentas",
+    "slug": "restoventas",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "backgroundColor": "#f4f4f5",
     "ios": {
       "supportsTablet": true
     },
@@ -22,7 +23,17 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-audio",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 320,
+          "resizeMode": "contain",
+          "backgroundColor": "#ea580c"
+        }
+      ]
     ]
   }
 }
