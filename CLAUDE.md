@@ -52,6 +52,20 @@ no el changelog. Para instalar/correr, ver `README.md`.
   que un color nuevo mal elegido rompe el check en vez de llegar al telefono.
   Corre con `npx tsx src/theme.test.ts`. Prohibido zinc-400 (`#a1a1aa`) como
   color de texto: 2.6:1.
+- **El dictado se corta solo por silencio** (`src/lib/silence-detector.ts`, con
+  self-check). El umbral de voz **no es un valor fijo**: los docs de expo-audio
+  no definen rango ni unidad de `metering`, y el piso de ruido de un comedor
+  lleno no se parece al de una cocina vacia. Se mide el ambiente en los
+  primeros 600 ms (tomando el **maximo**, no el promedio) y se considera voz lo
+  que lo supere por 12 dB. Tres cortes distintos: 3 s de silencio tras hablar,
+  8 s sin voz nunca (no sube el audio: ahorra la llamada al STT), y tope duro
+  de 60 s. Si el dispositivo no reporta `metering`, el detector **no corta por
+  silencio** — degradar a cortar a ciegas arruinaria un dictado valido.
+  Requiere `isMeteringEnabled: true` en las opciones del recorder.
+- **El muestreo del microfono NO usa `useAudioRecorderState`.** Ese hook
+  re-renderiza la pantalla en cada tick y debajo hay una FlatList de productos.
+  Va un `setInterval` propio, las muestras en un ref, y solo se toca el estado
+  cuando cambia el segundo o el flag de voz (como mucho un re-render/s).
 - **`apiErrorMessage` (`src/lib/api-error.ts`) es el unico traductor de errores
   de red.** Ninguna pantalla debe escribir "Revisa tu conexion" por su cuenta:
   las pantallas lo decian ante *cualquier* fallo, incluso con el servidor
