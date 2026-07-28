@@ -42,3 +42,6 @@ yarn-error.*
 
 # Env local (no commitear URLs/secretos)
 .env
+
+# Configuracion local y variables de entorno reales
+.claude/
